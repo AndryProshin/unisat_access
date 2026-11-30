@@ -138,14 +138,14 @@ class GDALScene:
                 "qlook_files": qlook_files,
             }
 
-        # S3 branch: upload everything we produced, then remove local copies.
+        # S3 branch: upload everything we produced.
+        # upload_files(..., keep=False) removes local copies on success.
         local_files = list(saved_files.values())
         local_files.append(str(output_path / "_params.json"))
         local_files.append(str(output_path / "_metadata.txt"))
         local_files.extend(qlook_files.values())
 
         s3_keys = self._upload_to_s3(local_files, s3_subdir)
-        self._remove_local_files(local_files)
 
         print(f"\nSaved to S3: {s3_subdir}/")
 
@@ -162,8 +162,8 @@ class GDALScene:
         s3_subdir: str,
     ) -> Dict[str, str]:
         """
-        Upload the given files to S3, return {local_path: s3_key}.
-        Raises StorageError on failure.
+        Upload the given files to S3 and remove local copies on success.
+        Return {local_path: s3_key}. Raises StorageError on failure.
         """
         from s3tool import S3Tool, S3ToolError
 
@@ -172,7 +172,7 @@ class GDALScene:
         except S3ToolError as e:
             raise StorageError(f"save_products: cannot connect to S3: {e}") from None
 
-        if not tool.upload_files(local_files, s3_subdir):
+        if not tool.upload_files(local_files, s3_subdir, keep=False):
             raise StorageError(
                 f"save_products: failed to upload to S3 "
                 f"[{tool.get_error_code()}] {tool.get_error_message()}"
@@ -184,16 +184,6 @@ class GDALScene:
             name = os.path.basename(path)
             keys[path] = f"{prefix}/{name}" if prefix else name
         return keys
-
-    @staticmethod
-    def _remove_local_files(local_files: List[str]) -> None:
-        """Remove only the files we produced, ignore missing."""
-        for path in local_files:
-            try:
-                if os.path.isfile(path):
-                    os.remove(path)
-            except OSError:
-                pass
 
     def _resolve_resample_to(
         self,

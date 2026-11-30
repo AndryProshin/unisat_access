@@ -112,6 +112,7 @@ class S3Tool:
         base: Optional[str] = None,
         raise_on_fatal: bool = False,
         s3_client=None,
+        env_file: Optional[str] = None,
     ) -> None:
         """
         :param bucket:          bucket name. If None, taken from
@@ -124,11 +125,27 @@ class S3Tool:
                                 True            -- raise S3ToolError.
         :param s3_client:       optional preconfigured boto3 client. If
                                 given, .env is not used to build the client.
+        :param env_file:        path to a custom .env file. If None,
+                                .env is read from the directory containing
+                                s3tool.py. If a path is given and the file
+                                does not exist -- fatal INVALID_PATH.
+                                Not used if s3_client is provided.
         """
         if s3_client is not None:
             self.client = s3_client
         else:
-            load_dotenv(Path(__file__).resolve().parent / ".env")
+            if env_file is None:
+                env_path = Path(__file__).resolve().parent / ".env"
+            else:
+                env_path = Path(env_file)
+                if not env_path.is_file():
+                    self._fatal(
+                        "INVALID_PATH",
+                        f"env file not found: {env_path}",
+                        raise_on_fatal,
+                    )
+                    return
+            load_dotenv(env_path)
             try:
                 self.client = self._build_client_from_env()
             except (NoCredentialsError, NoRegionError, BotoCoreError) as e:
@@ -161,7 +178,7 @@ class S3Tool:
             self._fatal(code, f"cannot access bucket {self.bucket!r}: {msg}", raise_on_fatal)
         except (EndpointConnectionError, BotoCoreError) as e:
             self._fatal("NETWORK", f"cannot reach S3: {e}", raise_on_fatal)
-
+            
     @staticmethod
     def _build_client_from_env():
         """Build a boto3 S3 client from AWS_* variables (loaded from .env)."""
@@ -350,6 +367,9 @@ class S3Tool:
         """
         List files in base/path.
         Returns paths relative to base.
+        Directory marker objects (keys ending with "/") are skipped:
+        only real files are returned.
+
         mask -- by file name (last component), shell-like.
         On error -- None.
         """
@@ -361,6 +381,8 @@ class S3Tool:
 
         result = []
         for key in files:
+            if key.endswith("/"):
+                continue  # directory marker object, not a file
             if self._match_mask(self._name_of(key), mask):
                 result.append(self._rel(key))
         return result
@@ -450,12 +472,16 @@ class S3Tool:
             return False
         return True
 
-    def upload_files(self, local_files: List[str], s3_base_dir: str = "") -> bool:
+    def upload_files(self, local_files: List[str], s3_base_dir: str = "",
+                     keep: bool = False) -> bool:
         """
         Upload a list of local files to base/s3_base_dir/.
 
         Each file keeps its basename; source parent directories are
         ignored. Duplicate basenames within the list are an error.
+
+        If keep=False (default), local copies are removed after upload.
+        If keep=True, local copies are kept.
 
         Conflicts are checked in one pass: if any target key already
         exists, nothing is uploaded and ALREADY_EXISTS is returned.
@@ -507,6 +533,15 @@ class S3Tool:
             except (EndpointConnectionError, BotoCoreError) as e:
                 self._set_error("NETWORK", f"failed on {key}: {e}")
                 return False
+
+        if not keep:
+            for path in local_files:
+                try:
+                    os.remove(path)
+                except OSError as e:
+                    self._set_error("UNKNOWN", f"failed to remove local file: {path}: {e}")
+                    return False
+
         return True
 
     # ------------------------------------------------------------------
