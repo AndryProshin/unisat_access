@@ -25,6 +25,14 @@ def main():
     if "://" in cleaned_endpoint:
         cleaned_endpoint = cleaned_endpoint.split("://", 1)[1]
     cleaned_endpoint = cleaned_endpoint.rstrip("/")
+
+    # Дефолтный порт (80 для http, 443 для https) в подписанном Host ломает
+    # SigV4 за Ceph/прокси: сервер отбрасывает порт, а подпись считалась с ним.
+    scheme = endpoint.split("://", 1)[0].lower() if "://" in endpoint else "http"
+    endpoint_host, _, endpoint_port = cleaned_endpoint.partition(":")
+    default_port = "443" if scheme == "https" else "80"
+    s3_endpoint = (endpoint_host if endpoint_port in ("", default_port)
+                   else f"{endpoint_host}:{endpoint_port}")
     
     # Убираем порт, если он есть, для чистой конфигурации
     ip_only = cleaned_endpoint.split(":")[0]
@@ -41,8 +49,8 @@ def main():
     gdal.SetConfigOption("AWS_ACCESS_KEY_ID", access)
     gdal.SetConfigOption("AWS_SECRET_ACCESS_KEY", secret)
     
-    # ТРЮК: Говорим GDAL слать запросы на IP, но...
-    gdal.SetConfigOption("AWS_S3_ENDPOINT", cleaned_endpoint)
+    # Endpoint без дефолтного порта (иначе ломается подпись SigV4 за Ceph/прокси)
+    gdal.SetConfigOption("AWS_S3_ENDPOINT", s3_endpoint)
     gdal.SetConfigOption("AWS_HTTPS", "YES" if endpoint.startswith("https") else "NO")
     gdal.SetConfigOption("AWS_VIRTUAL_HOSTING", "FALSE") 
     
@@ -50,10 +58,8 @@ def main():
     gdal.SetConfigOption("AWS_DEFAULT_REGION", "us-east-1")
     gdal.SetConfigOption("AWS_REGION", "us-east-1")
     
-    # ЖЕСТКИЙ ХАК ЗАГОЛОВКА ДЛЯ БАЛАНСИРОВЩИКА CEPH:
-    # Мы принудительно заставляем curl отправлять Host со значением IP.
-    # Это перекрывает внутренний баг GDAL с отрезанием портов.
-    gdal.SetConfigOption("GDAL_HTTP_HEADERS", f"Host: {ip_only}")
+    # force-Host hack removed: it changed only the sent header, not what GDAL
+    # signed. The real culprit was the default :80 in the endpoint host.
     
     gdal.SetConfigOption("AWS_REQUEST_PAYLOAD_SIGNED", "YES")
     gdal.SetConfigOption("GDAL_HTTP_VERSION", "1.1")
