@@ -40,9 +40,13 @@ def read_raster(
     Returns
     -------
     dict
-        With keys: array, transform, proj, width, height, bands
+        With keys: array, transform, proj, width, height, bands, no_data
     """
     ds = gdal.Open(path)
+
+    # NoData is read from the source dataset, before the in-memory warp,
+    # so the declared value is not lost when the raster is cropped/resized.
+    no_data = ds.GetRasterBand(band).GetNoDataValue()
 
     if bbox or out_size:
         options = {}
@@ -52,8 +56,9 @@ def read_raster(
             options['width'] = out_size[0]
             options['height'] = out_size[1]
 
-        temp_ds = gdal.Warp('', ds, format='MEM', **options)
-        ds = temp_ds
+        # Translate, not Warp: the bbox is already in the file projection,
+        # so no reprojection is needed, and Warp has no `projWin` option.
+        ds = gdal.Translate('', ds, format='MEM', **options)
 
     array = ds.GetRasterBand(band).ReadAsArray().astype(np.float32)
     transform = ds.GetGeoTransform()
@@ -70,7 +75,8 @@ def read_raster(
         'proj': proj,
         'width': width,
         'height': height,
-        'bands': bands
+        'bands': bands,
+        'no_data': no_data
     }
 
 

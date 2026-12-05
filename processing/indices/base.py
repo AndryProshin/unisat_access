@@ -309,6 +309,10 @@ class IndexCalculator:
         On success and keep_tmp=False, the whole _tmp directory is removed.
         On error it is left intact for inspection.
 
+        NoData pixels of the source rasters are converted to NaN before the
+        DN -> Reflectance conversion, so they stay "no data" instead of
+        turning into valid values.
+
         Returns
         -------
         tuple
@@ -336,6 +340,14 @@ class IndexCalculator:
             if transform is None:
                 transform = info['transform']
                 proj = info['proj']
+
+            # NoData -> NaN before the DN -> Reflectance conversion.
+            # Otherwise (0 - 1000) / 10000 = -0.1 would enter the index
+            # formula as a valid value instead of "no data".
+            no_data = info.get('no_data')
+            if no_data is not None and not np.isnan(no_data):
+                arr = arr.copy()
+                arr[arr == no_data] = np.nan
 
             arr = (arr + self.offset) / self.scale
             band_data[alias] = arr
