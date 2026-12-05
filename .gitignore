@@ -5,6 +5,7 @@ download/
 download_flat/
 .env
 test_temp/
+.pytest_cache/
 
 # Virtual environment
 .venv/

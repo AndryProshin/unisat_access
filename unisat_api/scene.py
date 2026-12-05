@@ -11,6 +11,10 @@ from typing import Optional, List, Dict, Any, Tuple
 from . import config
 from .exceptions import NetworkError
 
+# Size used for WMS requests when the caller does not ask for one: the
+# server needs WIDTH/HEIGHT, otherwise it answers with an XML exception.
+DEFAULT_PRODUCT_SIZE = 1024
+
 
 class Scene:
     def __init__(
@@ -216,6 +220,26 @@ class Scene:
         with open(params_file, 'w', encoding='utf-8') as f:
             json.dump(params_data, f, indent=2, ensure_ascii=False)
 
+    @staticmethod
+    def _read_logged_entries(metadata_file: Path) -> set:
+        """
+        (fragment, product) pairs already present in _metadata.txt.
+
+        A repeated download re-fetches the files, but must not append the
+        same rows to the log again.
+        """
+        entries = set()
+        if not metadata_file.exists():
+            return entries
+
+        with open(metadata_file, 'r', encoding='utf-8') as existing:
+            next(existing, None)  # header
+            for line in existing:
+                parts = line.rstrip('\n').split('|')
+                if len(parts) >= 8:
+                    entries.add((parts[4], parts[5]))
+        return entries
+
     def download(
         self,
         download_subdir: str,
@@ -246,6 +270,7 @@ class Scene:
 
         metadata_file = download_path / "_metadata.txt"
         file_exists = metadata_file.exists()
+        logged_entries = self._read_logged_entries(metadata_file)
 
         downloaded_files = []
 
@@ -289,7 +314,10 @@ class Scene:
                         for chunk in response.iter_content(chunk_size=8192):
                             f.write(chunk)
 
-                    log.write(f"{self.dt}|{self.satellite}|{self.device}|{self.station}|{i}|{product_type}|{original_path}|{rel_path}\n")
+                    key = (str(i), product_type)
+                    if key not in logged_entries:
+                        log.write(f"{self.dt}|{self.satellite}|{self.device}|{self.station}|{i}|{product_type}|{original_path}|{rel_path}\n")
+                        logged_entries.add(key)
                     downloaded_files.append(str(local_path))
 
         print(f"\nFiles saved to: {download_path}")
@@ -340,6 +368,26 @@ class Scene:
         query_string = urlencode(params)
         return f"{config.PRODUCT_BASE_URL}/get_map.pl?{query_string}"
 
+    @staticmethod
+    def _size_for_bbox(bbox: List[float], max_size: Optional[int]) -> Tuple[int, int]:
+        """
+        Fit the bbox into max_size pixels along its long side.
+
+        WIDTH/HEIGHT are mandatory in the WMS request: without them the
+        server returns an XML exception instead of an image, which used to
+        be saved silently as a .png file.
+        """
+        size = DEFAULT_PRODUCT_SIZE if max_size is None else int(max_size)
+
+        width_m = float(bbox[2]) - float(bbox[0])
+        height_m = float(bbox[3]) - float(bbox[1])
+        if width_m <= 0 or height_m <= 0:
+            return size, size
+
+        if width_m >= height_m:
+            return size, max(1, int(round(size * height_m / width_m)))
+        return max(1, int(round(size * width_m / height_m))), size
+
     def get_product(
         self,
         *,
@@ -361,35 +409,8 @@ class Scene:
         if not bbox:
             raise ValueError("bbox not found in scene parameters")
 
-        width_m = bbox[2] - bbox[0]
-        height_m = bbox[3] - bbox[1]
-
-        if max_size is not None:
-            if width_m >= height_m:
-                width = max_size
-                height = int(max_size * height_m / width_m)
-            else:
-                height = max_size
-                width = int(max_size * width_m / height_m)
-            url = self._build_product_url(product, width, height)
-        else:
-            bbox_str = ",".join(str(x) for x in bbox)
-            uid = self._get_product_uid(product)
-            params = {
-                "layers": "unisat",
-                "db_pkg_mode": "hrsat",
-                "FORMAT": "png",
-                "BBOX": bbox_str,
-                "EXCEPTIONS": "xml",
-                "SERVICE": "WMS",
-                "REQUEST": "GetMap",
-                "transparent": 1,
-                "unisat_uids": uid,
-                "server_id": "nffc_hrsatdb",
-                "ukey": config.UKEY
-            }
-            query_string = urlencode(params)
-            url = f"{config.PRODUCT_BASE_URL}/get_map.pl?{query_string}"
+        width, height = self._size_for_bbox(bbox, max_size)
+        url = self._build_product_url(product, width, height)
 
         if output_path is None:
             save_path = config.PRODUCTS_DIR / products_subdir

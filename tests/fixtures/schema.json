@@ -1,0 +1,25 @@
+{
+  "required": ["dt", "dt_from", "products", "bbox", "devices"],
+  "valid": {
+    "dt": "DATE_OR_DATETIME",
+    "dt_from": "DATE_OR_DATETIME",
+    "products": "LIST",
+    "bbox": "BBOX",
+    "devices": "LIST",
+    "satellites": "LIST",
+    "stations": "LIST",
+    "limit": "NUMBER",
+    "max_cloudiness": "NUMBER"
+  },
+  "desc": {
+    "dt": "date to",
+    "dt_from": "date from",
+    "products": "product list",
+    "bbox": "bounding box",
+    "devices": "device list",
+    "satellites": "satellite list",
+    "stations": "station list",
+    "limit": "max scenes",
+    "max_cloudiness": "max cloudiness, %"
+  }
+}

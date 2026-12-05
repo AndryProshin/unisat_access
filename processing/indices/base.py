@@ -293,11 +293,51 @@ class IndexCalculator:
 
         return result
 
+    def _resolve_resample_to(
+        self,
+        resample_to: Optional[Union[str, float]],
+        bands: Dict[str, str]
+    ) -> Optional[Union[str, float]]:
+        """
+        Turn "highest"/"lowest" into a concrete resolution in meters.
+
+        The value is computed across ALL bands of the index: every band is
+        saved by a separate save_products() call, so GDALScene would
+        otherwise resolve the string against a single product (a no-op),
+        and the bands would stay on different grids.
+        """
+        if resample_to is None or isinstance(resample_to, (int, float)):
+            return resample_to
+
+        if resample_to not in ("highest", "lowest"):
+            raise ValueError(
+                f"Unknown resample_to={resample_to!r}: expected None, a number "
+                "of meters, \"highest\" or \"lowest\""
+            )
+
+        get_resolution = getattr(self.scene, "get_resolution", None)
+        resolutions = []
+        if callable(get_resolution):
+            for product in bands.values():
+                resolution = get_resolution(product)
+                if resolution is not None:
+                    resolutions.append(resolution)
+
+        if not resolutions:
+            print(f"Warning: resample_to={resample_to!r} requested, but the "
+                  f"scene reports no band resolutions; passing it through")
+            return resample_to
+
+        target = min(resolutions) if resample_to == "highest" else max(resolutions)
+        print(f"resample_to={resample_to!r} -> {target} m "
+              f"(from {len(resolutions)} band resolution(s))")
+        return float(target)
+
     def _load_bands(
         self,
         bands: Dict[str, str],
         bbox: Optional[List[float]],
-        resample_to: Optional[float],
+        resample_to: Optional[Union[str, float]],
         resample_method: str,
         data_subdir: str,
         keep_tmp: bool = False
@@ -318,6 +358,8 @@ class IndexCalculator:
         tuple
             (band_data, transform, proj)
         """
+        resample_to = self._resolve_resample_to(resample_to, bands)
+
         gdal_scene = GDALScene(self.scene)
         band_data = {}
         transform = None
@@ -351,6 +393,15 @@ class IndexCalculator:
 
             arr = (arr + self.offset) / self.scale
             band_data[alias] = arr
+
+        shapes = {alias: array.shape for alias, array in band_data.items()}
+        if len(set(shapes.values())) > 1:
+            details = ", ".join(f"{alias}: {shape}" for alias, shape in shapes.items())
+            raise ValueError(
+                "Bands were loaded on different raster grids "
+                f"({details}). Pass resample_to=... (for example \"lowest\" or "
+                "\"highest\") so that all bands share one grid."
+            )
 
         if not keep_tmp:
             tmp_root = config.DATA_DIR / data_subdir / "_tmp"

@@ -72,7 +72,13 @@
 │   ├── 📁_download                 # Скачанные фрагменты
 │   ├── 📁_product                  # Полученные физические и виртуальные продукты
 │   └── ...                         # Пользовательские поддиректории
+├── 📁tests                         # Тесты (pytest, без обращения к серверам)
+│   ├── conftest.py                 # Переменные окружения, фикстуры, tmp-каталоги
+│   ├── fakes.py                    # Подмена HTTP и заглушки
+│   └── fixtures                    # Ответы серверов в виде JSON
 ├── .env.example                    # Пример переменных окружения
+├── pytest.ini                      # Настройки pytest (маркеры gdal/live)
+├── requirements-dev.txt            # Зависимости для тестов
 ├── README.md                       # Документация
 └── requirements.txt                # Зависимости
 ```
@@ -180,7 +186,7 @@ params3 = Parameters(user_preset="my_query", params={
 print(params3.to_dict())
 ```
 
-Обязательные параметры запроса: `dt`, `dt_from`, `products`, `bbox`, `devices`.
+Обязательные параметры запроса: `dt`, `dt_from`, `products`, `bbox`, `devices`. При нарушении этих правил выбрасывается `ParameterError` с перечнем ошибок и описанием параметров.
 
 ### Metadata
 
@@ -370,7 +376,7 @@ my_index = SpectralIndex(
 result = compute_index(scene, my_index, "custom_results")
 ```
 
-Все операции (`compute_ndvi`, `compute_evi` и др.) принимают `save_png` (создать PNG-превью) и `keep_tmp` (оставить временные файлы после успеха).
+Все операции (`compute_ndvi`, `compute_evi` и др.) принимают `save_png` (создать PNG-превью), `keep_tmp` (оставить временные файлы после успеха) и `resample_to`/`resample_method` — приведение каналов к одному растру (`"highest"`, `"lowest"` или число метров). Для NDMI и NBR, где NIR 10 м складывается с SWIR 20 м, по умолчанию используется `resample_to="lowest"`: результат остаётся в 20 м без интерполяции SWIR. Если каналы попали на разные сетки, а `resample_to` не задан, расчёт останавливается с ошибкой, а не выдаёт искажённый результат.
 
 ### Маски для Sentinel-2 (SCL)
 
@@ -389,6 +395,18 @@ mask = get_scl_mask_for_scene(
 # Применение маски к индексу
 result = compute_ndvi(scene, "ndvi_clean", mask=mask)
 ```
+
+## Тесты
+
+Тесты работают без доступа к серверам: HTTP-запросы подменяются локальной заглушкой, GDAL-тесты используют синтетические GeoTIFF, поэтому набор можно запускать где угодно.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest                 # все тесты
+python -m pytest -m "not gdal"   # в окружении без GDAL
+```
+
+Тесты, помеченные `xfail`, фиксируют известные дефекты: когда дефект исправлен, тест становится `XPASS` — это сигнал снять маркер. Тесты для проверки на реальных данных помечаются `live` и запускаются отдельно: `python -m pytest -m live` с рабочим `.env`.
 
 ## Работа с S3
 

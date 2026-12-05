@@ -1,0 +1,30 @@
+[
+  {
+    "products_info": {
+      "s2_scl": {"product_file": "product/04640/92216.tif"},
+      "channel8_l2a": {"product_file": "product/04640/92217.tif"},
+      "channel4_l2a": {"product_file": "product/04640/92220.tif"}
+    }
+  },
+  {
+    "products_info": {
+      "channel4_l2a": {"product_file": "product/04640/92463.tif"},
+      "channel8_l2a": {"product_file": "product/04640/92469.tif"},
+      "s2_scl": {"product_file": "product/04640/92467.tif"}
+    }
+  },
+  {
+    "products_info": {
+      "channel4_l2a": {"product_file": "product/04641/22882.tif"},
+      "channel8_l2a": {"product_file": "product/04641/22872.tif"},
+      "s2_scl": {"product_file": "product/04641/22869.tif"}
+    }
+  },
+  {
+    "products_info": {
+      "channel4_l2a": {"product_file": "product/04641/22892.tif"},
+      "channel8_l2a": {"product_file": "product/04641/22897.tif"},
+      "s2_scl": {"product_file": "product/04641/22895.tif"}
+    }
+  }
+]

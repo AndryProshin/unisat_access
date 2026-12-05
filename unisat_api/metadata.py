@@ -41,6 +41,13 @@ class Metadata:
         except Exception as e:
             raise MetadataError(f"Неожиданная ошибка: {e}") from None
 
+        data = self._raw_json.get("DATA") if isinstance(self._raw_json, dict) else None
+        if not isinstance(data, list):
+            raise MetadataError(
+                "Unexpected metadata response: 'DATA' list is missing. "
+                f"Server response: {self._raw_json!r}"
+            )
+
     def _make_scene(self, data: dict) -> Scene:
         """
         Build a Scene, wiring in the products info slice for its device.

@@ -10,9 +10,13 @@ Usage:
 
     result = compute_ndvi(scene, "my_ndvi")
     result = compute_ndvi(scene, "my_ndvi", save_png=True)
+
+Indices that mix 10 m and 20 m bands (NDMI, NBR) need a single raster grid.
+Their helpers default to resample_to="lowest" (20 m), so the result is never
+interpolated up to a resolution the sensor did not measure.
 """
 
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Union
 import numpy as np
 
 from .base import SpectralIndex, compute_index
@@ -89,9 +93,43 @@ class Sentinel2Indices:
     )
 
 
+# Indices built from bands of different resolution need a common grid;
+# "lowest" keeps every value measured instead of interpolating SWIR up.
+MIXED_RESOLUTION_DEFAULT = "lowest"
+
+
 # ============================================
 # CONVENIENCE FUNCTIONS
 # ============================================
+
+def _compute(
+    scene: Scene,
+    index: SpectralIndex,
+    data_subdir: str,
+    mask: Optional[np.ndarray],
+    bbox: Optional[List[float]],
+    offset: float,
+    scale: float,
+    save_png: bool,
+    keep_tmp: bool,
+    resample_to: Optional[Union[str, float]],
+    resample_method: str
+) -> Dict[str, Any]:
+    """Shared body of the compute_* helpers."""
+    return compute_index(
+        scene,
+        index,
+        data_subdir,
+        mask=mask,
+        bbox=bbox,
+        offset=offset,
+        scale=scale,
+        resample_to=resample_to,
+        resample_method=resample_method,
+        save_png=save_png,
+        keep_tmp=keep_tmp
+    )
+
 
 def compute_ndvi(
     scene: Scene,
@@ -101,20 +139,13 @@ def compute_ndvi(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = None,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
     """Quick NDVI computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.NDVI,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    return _compute(scene, Sentinel2Indices.NDVI, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)
 
 
 def compute_evi(
@@ -125,20 +156,13 @@ def compute_evi(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = None,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
     """Quick EVI computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.EVI,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    return _compute(scene, Sentinel2Indices.EVI, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)
 
 
 def compute_ndwi(
@@ -149,20 +173,13 @@ def compute_ndwi(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = None,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
     """Quick NDWI computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.NDWI,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    return _compute(scene, Sentinel2Indices.NDWI, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)
 
 
 def compute_savi(
@@ -173,20 +190,13 @@ def compute_savi(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = None,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
     """Quick SAVI computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.SAVI,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    return _compute(scene, Sentinel2Indices.SAVI, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)
 
 
 def compute_ndmi(
@@ -197,20 +207,13 @@ def compute_ndmi(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = MIXED_RESOLUTION_DEFAULT,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
-    """Quick NDMI computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.NDMI,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    """Quick NDMI computation for Sentinel-2 (10 m NIR + 20 m SWIR1)."""
+    return _compute(scene, Sentinel2Indices.NDMI, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)
 
 
 def compute_nbr(
@@ -221,17 +224,10 @@ def compute_nbr(
     offset: float = -1000,
     scale: float = 10000,
     save_png: bool = False,
-    keep_tmp: bool = False
+    keep_tmp: bool = False,
+    resample_to: Optional[Union[str, float]] = MIXED_RESOLUTION_DEFAULT,
+    resample_method: str = "bilinear"
 ) -> Dict[str, Any]:
-    """Quick NBR computation for Sentinel-2."""
-    return compute_index(
-        scene,
-        Sentinel2Indices.NBR,
-        data_subdir,
-        mask=mask,
-        bbox=bbox,
-        offset=offset,
-        scale=scale,
-        save_png=save_png,
-        keep_tmp=keep_tmp
-    )
+    """Quick NBR computation for Sentinel-2 (10 m NIR + 20 m SWIR2)."""
+    return _compute(scene, Sentinel2Indices.NBR, data_subdir, mask, bbox, offset,
+                    scale, save_png, keep_tmp, resample_to, resample_method)

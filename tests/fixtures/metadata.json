@@ -1,0 +1,31 @@
+{
+  "DATA": [
+    {
+      "common": {
+        "dt": "2024-08-28 08:45:06",
+        "satellite": "SENTINEL-2A",
+        "device": "MSI_BOA",
+        "station": "ESA"
+      },
+      "products": {
+        "channel8_l2a": {"id": 92217},
+        "channel4_l2a": {"id": 92220},
+        "s2_scl": {"id": 92216},
+        "v_color": {"id": 90001}
+      }
+    },
+    {
+      "common": {
+        "dt": "2024-08-20 08:40:00",
+        "satellite": "SENTINEL-2B",
+        "device": "MSI_BOA",
+        "station": "ESA"
+      },
+      "products": {
+        "channel8_l2a": {"id": 91001},
+        "channel4_l2a": {"id": 91002},
+        "s2_scl": {"id": 91000}
+      }
+    }
+  ]
+}

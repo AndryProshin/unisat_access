@@ -1,0 +1,24 @@
+{
+  "bands": {
+    "2": {"wl_min": 458, "wl_max": 523, "resolution": 10, "type": "BOA"},
+    "3": {"wl_min": 543, "wl_max": 578, "resolution": 10, "type": "BOA"},
+    "4": {"wl_min": 650, "wl_max": 680, "resolution": 10, "type": "BOA"},
+    "8": {"wl_min": 785, "wl_max": 900, "resolution": 10, "type": "BOA"},
+    "11": {"wl_min": 1565, "wl_max": 1655, "resolution": 20, "type": "BOA"},
+    "12": {"wl_min": 2100, "wl_max": 2280, "resolution": 20, "type": "BOA"},
+    "scl": {"type": "CLASS"}
+  },
+  "products": {
+    "channel2_l2a": {"band": "2"},
+    "channel3_l2a": {"band": "3"},
+    "channel4_l2a": {"band": "4"},
+    "channel8_l2a": {"band": "8"},
+    "channel11_l2a": {"band": "11"},
+    "channel12_l2a": {"band": "12"},
+    "s2_scl": {"band": "scl"},
+    "v_color": {"bands": ["4", "3", "2"]}
+  },
+  "vproducts": {
+    "v_color": {"description": "true color composite"}
+  }
+}

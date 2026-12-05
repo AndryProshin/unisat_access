@@ -1,6 +1,5 @@
 # parameters.py
 
-import sys
 import json
 import requests
 from pathlib import Path
@@ -53,7 +52,11 @@ class Parameters:
         self._reload_products_info()
 
     def _load_schema(self) -> None:
-        if self._schema is not None:
+        # The schema is a property of the server, not of a query, so it is
+        # cached on the class: one request per process instead of one per
+        # Parameters object.
+        cls = type(self)
+        if cls._schema is not None:
             return
         
         url = f"{config.METADATA_BASE_URL}?request=GetMetadataPars"
@@ -63,7 +66,7 @@ class Parameters:
             response.raise_for_status()
             data = response.json()
             
-            self._schema = {
+            cls._schema = {
                 "required": data.get("required", []),
                 "valid": data.get("valid", {}),
                 "desc": data.get("desc", {})
@@ -173,9 +176,12 @@ class Parameters:
                             )
         
         if errors:
-            print(f"Parameter error:\n{chr(10).join(errors)}")
-            print(self.get_parameters_description())
-            sys.exit(1)
+            raise ParameterError(
+                "Parameter error:\n"
+                + chr(10).join(errors)
+                + "\n\n"
+                + self.get_parameters_description()
+            )
     
     def save(self, name: str) -> None:
         """Save current parameters as a new user preset"""
