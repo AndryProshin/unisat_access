@@ -2,7 +2,12 @@
     "satellites": ["LAN_SEN"],
     "devices": ["LAN_SEN"],
     "stations": ["SMIS"],
-    "products": null,
+    "products": [
+        "comp_lansen_ldc_hitse_blue_vl",
+        "comp_lansen_ldc_hitse_green_vl",
+        "comp_lansen_ldc_hitse_red_vl",
+        "comp_lansen_ldc_hitse_nir_vl"
+    ],
     "limit": 10,
     "bbox": null,
     "dt_from": null,

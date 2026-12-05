@@ -158,21 +158,38 @@ LAN_SEN_COLLECTIONS = [
 
 
 @pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
-def test_lansen_composite_preset_loads(fake_server, tmp_data, collection, mode):
-    products = [f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS]
-
+def test_lansen_composite_products_are_preset_by_default(fake_server, tmp_data,
+                                                         collection, mode):
+    """All four bands are on by default: no need to pass products at all."""
     params = Parameters(collection=collection, params={
         "dt_from": "2024-08-01 00:00:00",
         "dt": "2024-08-30 00:00:00",
         "bbox": [39, 54, 40, 55],
-        "products": products,
     })
+
+    expected = [f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS]
 
     assert params.get("satellites") == ["LAN_SEN"]
     assert params.get("devices") == ["LAN_SEN"]
     assert params.get("stations") == ["SMIS"]
     assert params.get("limit") == 10
-    assert params.get("products") == products
+    assert params.get("products") == expected
+
+
+@pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
+def test_lansen_composite_products_can_be_narrowed(fake_server, tmp_data,
+                                                   collection, mode):
+    """The preset list can be replaced by any subset of the allowed products."""
+    chosen = [f"comp_lansen_ldc_{mode}_red_vl", f"comp_lansen_ldc_{mode}_nir_vl"]
+
+    params = Parameters(collection=collection, params={
+        "dt_from": "2024-08-01 00:00:00",
+        "dt": "2024-08-30 00:00:00",
+        "bbox": [39, 54, 40, 55],
+        "products": chosen,
+    })
+
+    assert params.get("products") == chosen
 
 
 @pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
@@ -183,6 +200,7 @@ def test_lansen_composite_lists_exactly_its_products(collection, mode):
     expected = {f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS}
 
     assert set(preset["_valid"]["products"]) == expected
+    assert set(preset["products"]) == expected, "products must be preset by default"
     assert preset["satellites"] == ["LAN_SEN"]
     assert preset["devices"] == ["LAN_SEN"]
     assert preset["stations"] == ["SMIS"]
