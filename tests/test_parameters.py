@@ -145,3 +145,56 @@ def test_schema_is_fetched_once(make_params, fake_server, monkeypatch):
     make_params()
 
     assert fake_server.count("GetMetadataPars") == 1
+
+
+# ------------------------------------------- Landsat + Sentinel-2 composites
+
+LAN_SEN_BANDS = ("blue", "green", "red", "nir")
+
+LAN_SEN_COLLECTIONS = [
+    ("comp_lansen_optse", "optse"),
+    ("comp_lansen_hitse", "hitse"),
+]
+
+
+@pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
+def test_lansen_composite_preset_loads(fake_server, tmp_data, collection, mode):
+    products = [f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS]
+
+    params = Parameters(collection=collection, params={
+        "dt_from": "2024-08-01 00:00:00",
+        "dt": "2024-08-30 00:00:00",
+        "bbox": [39, 54, 40, 55],
+        "products": products,
+    })
+
+    assert params.get("satellites") == ["LAN_SEN"]
+    assert params.get("devices") == ["LAN_SEN"]
+    assert params.get("stations") == ["SMIS"]
+    assert params.get("limit") == 10
+    assert params.get("products") == products
+
+
+@pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
+def test_lansen_composite_lists_exactly_its_products(collection, mode):
+    preset_file = config.COLLECTIONS_DIR / f"{collection}.json"
+    preset = json.loads(preset_file.read_text(encoding="utf-8"))
+
+    expected = {f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS}
+
+    assert set(preset["_valid"]["products"]) == expected
+    assert preset["satellites"] == ["LAN_SEN"]
+    assert preset["devices"] == ["LAN_SEN"]
+    assert preset["stations"] == ["SMIS"]
+
+
+@pytest.mark.parametrize("collection,mode", LAN_SEN_COLLECTIONS)
+def test_lansen_composite_rejects_foreign_product(fake_server, tmp_data,
+                                                  collection, mode):
+    with pytest.raises(ParameterError, match="not allowed"):
+        Parameters(collection=collection, params={
+            "dt_from": "2024-08-01 00:00:00",
+            "dt": "2024-08-30 00:00:00",
+            "bbox": [39, 54, 40, 55],
+            "products": ["comp_lansen_ldc_other_red_vl"],
+        })
