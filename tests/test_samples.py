@@ -21,33 +21,71 @@ def load_sample(name: str):
     return module
 
 
-def test_download_fragments_sample_runs(fake_server, tmp_data, monkeypatch, capsys):
-    """
-    The sample is checked against the fake server with the Sentinel-2
-    collection, because the fixtures describe Sentinel-2 scenes.
-    """
-    sample = load_sample("download_fragments")
+def test_download_lansen_optse_sample_runs(fake_server, tmp_data, monkeypatch, capsys):
+    # Runs end-to-end against the fake server (Sentinel-2 fixtures).
+    sample = load_sample("download_lansen_optse")
     monkeypatch.setattr(sample, "COLLECTION", "sentinel2_boa")
-    # the composite preset ships its products, sentinel2_boa does not
-    monkeypatch.setattr(sample, "PRODUCTS", ["channel8_l2a", "channel4_l2a", "s2_scl"])
+    monkeypatch.setattr(sample, "PRODUCTS", ["channel8_l2a"])
+
+    sample.main()
+
+    printed = capsys.readouterr().out
+    assert "Архив:" in printed
+    assert "Найдено сцен: 2" in printed
+    assert "Скачано файлов: 24" in printed
+
+    download_dir = tmp_data / "_download" / sample.DOWNLOAD_SUBDIR
+    assert len(list(download_dir.glob("*.tif"))) == 24
+
+
+def test_lansen_optse_sample_constants():
+    sample = load_sample("download_lansen_optse")
+
+    assert sample.COLLECTION == "comp_lansen_optse"
+    assert sample.PRODUCTS == ["comp_lansen_1dc_optse_red_v1"]
+    assert sample.BBOX == [39.2, 54.1, 40.2, 55.1]
+    assert len(sample.DT_FROM) == 19
+    assert len(sample.DT) == 19
+    assert sample.DT_FROM < sample.DT
+
+
+def test_clip_lansen_optse_sample_runs(fake_server, tmp_data, monkeypatch, capsys):
+    # GDALScene is replaced by a stub: the fixtures have no real rasters.
+    sample = load_sample("clip_lansen_optse")
+    monkeypatch.setattr(sample, "COLLECTION", "sentinel2_boa")
+    monkeypatch.setattr(sample, "PRODUCTS", ["channel8_l2a"])
+
+    calls = []
+
+    class FakeGDALScene:
+        def __init__(self, scene):
+            self.scene = scene
+
+        def save_products(self, **kwargs):
+            calls.append(kwargs)
+            return {"output_dir": "fake", "files": {"channel8_l2a": "fake.tif"}, "qlook_files": {}}
+
+    monkeypatch.setattr(sample, "GDALScene", FakeGDALScene)
 
     sample.main()
 
     printed = capsys.readouterr().out
     assert "Найдено сцен: 2" in printed
-    assert "Скачано файлов: 24" in printed  # 2 scenes x 4 fragments x 3 products
+    assert "Сохранено файлов: 2" in printed
+    assert len(calls) == 2
+    assert calls[0]["bbox"] == sample.CLIP_BBOX
+    assert calls[0]["products"] == ["channel8_l2a"]
+    assert calls[0]["qlook"] is True
 
-    download_dir = tmp_data / "_download" / sample.DOWNLOAD_SUBDIR
-    assert (download_dir / "_metadata.txt").is_file()
-    assert (download_dir / "_params.json").is_file()
-    assert len(list(download_dir.glob("*.tif"))) == 24
 
-
-def test_sample_constants_point_to_the_composite_collection():
-    sample = load_sample("download_fragments")
+def test_clip_lansen_optse_constants():
+    sample = load_sample("clip_lansen_optse")
 
     assert sample.COLLECTION == "comp_lansen_optse"
-    assert sample.PRODUCTS is None, "the composite preset already lists its products"
-    assert len(sample.BBOX) == 4
-    assert sample.BBOX[0] < sample.BBOX[2] and sample.BBOX[1] < sample.BBOX[3]
-    assert sample.DT_FROM < sample.DT
+    assert sample.PRODUCTS == ["comp_lansen_1dc_optse_red_v1"]
+    assert sample.BBOX == [39.2, 54.1, 40.2, 55.1]
+    # the clip area must lie inside the search area
+    assert sample.BBOX[0] <= sample.CLIP_BBOX[0]
+    assert sample.BBOX[1] <= sample.CLIP_BBOX[1]
+    assert sample.CLIP_BBOX[2] <= sample.BBOX[2]
+    assert sample.CLIP_BBOX[3] <= sample.BBOX[3]

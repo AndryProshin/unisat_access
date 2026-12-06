@@ -128,6 +128,9 @@ class Scene:
             "bbox": ','.join(str(x) for x in self._params["bbox"])
         }
 
+        if self._params.get("archive"):
+            params["archive"] = self._params["archive"]
+
         query_string = urlencode(params)
         url = f"{self._base_url}?{query_string}"
 
@@ -165,30 +168,35 @@ class Scene:
 
         return result
 
+    @property
+    def http_base(self) -> str:
+        """Base URL of the fragment store for the archive of this scene."""
+        return config.nginx_url_for(self._params.get("archive"))
+
     def get_vsicurl(self, fragment_index: int, product_type: str) -> str:
         """Return vsicurl path for a product."""
         fragments = self.get_fragments()
         product_file = fragments[fragment_index][product_type]
-        return f"/vsicurl/{config.NGINX_BASE_URL}/{product_file}"
+        return f"/vsicurl/{self.http_base}/{product_file}"
 
     def get_http_url(self, fragment_index: int, product_type: str) -> str:
         """Return http url for a product."""
         fragments = self.get_fragments()
         product_file = fragments[fragment_index][product_type]
-        return f"{config.NGINX_BASE_URL}/{product_file}"
+        return f"{self.http_base}/{product_file}"
 
     def to_http(self, fragment: dict) -> dict:
         """Convert fragment with paths to fragment with http urls."""
         result = {}
         for product, path in fragment.items():
-            result[product] = f"{config.NGINX_BASE_URL}/{path}"
+            result[product] = f"{self.http_base}/{path}"
         return result
 
     def to_vsicurl(self, fragment: dict) -> dict:
         """Convert fragment with paths to fragment with vsicurl."""
         result = {}
         for product, path in fragment.items():
-            result[product] = f"/vsicurl/{config.NGINX_BASE_URL}/{path}"
+            result[product] = f"/vsicurl/{self.http_base}/{path}"
         return result
 
     def to_dict(self) -> dict:
@@ -304,7 +312,7 @@ class Scene:
                         response = requests.get(url, stream=True, timeout=self._timeout)
                         response.raise_for_status()
                     except requests.exceptions.ConnectionError:
-                        raise NetworkError(f"NGINX server unavailable: {config.NGINX_BASE_URL}") from None
+                        raise NetworkError(f"NGINX server unavailable: {self.http_base}") from None
                     except requests.exceptions.Timeout:
                         raise NetworkError(f"Timeout while downloading {product_type}") from None
                     except requests.exceptions.RequestException as e:

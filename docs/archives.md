@@ -106,3 +106,44 @@
 Если будет выбран вариант B — дополнительно поле `archive` в `Parameters` и
 резолвер, собирающий `METADATA_URL`, `NGINX_URL` и параметры WMS из одного
 значения архива.
+
+## Обновление: сервис принимает archive
+
+Сервис метаданных доработан: `GetMetadata` и `GetSeanceProducts` принимают
+необязательный параметр `archive` (по умолчанию `unisat_hrsat`). Вариант B
+из раздела выше выбран и реализован на стороне сервиса.
+
+Что это дало клиенту:
+
+- каждая коллекция объявляет свой архив ключом `archive` в пресете:
+  `sentinel2*` и `landsat*` - `unisat_hrsat`, `comp_lansen_*` - `unisat_comp`;
+- `config.nginx_url_for(archive)` собирает путь к файлам фрагментов:
+  из `NGINX_URL` подменяется последний сегмент (`.../unisat_hrsat` на
+  `.../unisat_comp`); `archive=None` возвращает `NGINX_URL` без изменений,
+  поэтому старые развёртывания работают как раньше;
+- `Scene.http_base` использует архив сцены, через него работают `to_http`,
+  `to_vsicurl`, `get_http_url`, `get_vsicurl`;
+- `GetSeanceProducts` получает `archive`, значит метаданные и файлы берутся
+  из одного архива;
+- `GDALScene` строит URL фрагментов через `scene.http_base`, поэтому склейка
+  и индексы тоже идут в правильный архив.
+
+На сервере для каждого архива нужен свой `location` в nginx
+(`/unisat_hrsat/`, `/unisat_comp/`) с `alias` на хранилище этого архива.
+
+Осталось: WMS (`get_map.pl`) по-прежнему получает `db_pkg_mode=hrsat` и
+`server_id=nffc_hrsatdb` из кода (`unisat_api/scene.py`). Для `unisat_comp`
+значения, скорее всего, другие - их нужно уточнить и вынести в конфигурацию.
+
+## Правило сборки пути к файлам
+
+`NGINX_URL` может быть как с архивом в конце (`http://host:8095/unisat_hrsat`), так и без него (`http://host:8095`). Архив в итоговом пути присутствует всегда:
+
+| NGINX_URL | archive | результат |
+|---|---|---|
+| `http://host:8095` | `unisat_comp` | `http://host:8095/unisat_comp` |
+| `http://host:8095` | не задан | `http://host:8095/unisat_hrsat` (из `ARCHIVE`) |
+| `http://host:8095/unisat_hrsat` | `unisat_comp` | `http://host:8095/unisat_comp` |
+| `http://host:8095/unisat_hrsat` | `unisat_hrsat` | без изменений |
+
+Последний сегмент заменяется, только если он похож на архив (`unisat_...`), иначе архив дописывается. Если запрос архив не указал, берётся `ARCHIVE` из окружения (по умолчанию `unisat_hrsat`).

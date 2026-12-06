@@ -2,11 +2,12 @@
     "satellites": ["LAN_SEN"],
     "devices": ["LAN_SEN"],
     "stations": ["SMIS"],
+    "archive": "unisat_comp",
     "products": [
-        "comp_lansen_ldc_optse_blue_vl",
-        "comp_lansen_ldc_optse_green_vl",
-        "comp_lansen_ldc_optse_red_vl",
-        "comp_lansen_ldc_optse_nir_vl"
+        "comp_lansen_1dc_optse_blue_v1",
+        "comp_lansen_1dc_optse_green_v1",
+        "comp_lansen_1dc_optse_red_v1",
+        "comp_lansen_1dc_optse_nir_v1"
     ],
     "limit": 10,
     "bbox": null,
@@ -14,10 +15,10 @@
     "dt": null,
     "_valid": {
         "products": [
-            "comp_lansen_ldc_optse_blue_vl",
-            "comp_lansen_ldc_optse_green_vl",
-            "comp_lansen_ldc_optse_red_vl",
-            "comp_lansen_ldc_optse_nir_vl"
+            "comp_lansen_1dc_optse_blue_v1",
+            "comp_lansen_1dc_optse_green_v1",
+            "comp_lansen_1dc_optse_red_v1",
+            "comp_lansen_1dc_optse_nir_v1"
         ]
     }
 }

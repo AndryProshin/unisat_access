@@ -317,7 +317,7 @@ class GDALScene:
         for i, frag in enumerate(fragments):
             if product in frag:
                 path = frag[product]
-                http_paths.append(f"{config.NGINX_BASE_URL}/{path}")
+                http_paths.append(f"{self._scene.http_base}/{path}")
                 print(f"  Fragment {i}: {path}")
 
         if not http_paths:

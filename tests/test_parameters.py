@@ -7,6 +7,7 @@ import pytest
 
 from unisat_api import config
 from unisat_api.exceptions import ParameterError
+from unisat_api.metadata import Metadata
 from unisat_api.parameters import Parameters
 
 
@@ -167,7 +168,7 @@ def test_lansen_composite_products_are_preset_by_default(fake_server, tmp_data,
         "bbox": [39, 54, 40, 55],
     })
 
-    expected = [f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS]
+    expected = [f"comp_lansen_1dc_{mode}_{band}_v1" for band in LAN_SEN_BANDS]
 
     assert params.get("satellites") == ["LAN_SEN"]
     assert params.get("devices") == ["LAN_SEN"]
@@ -180,7 +181,7 @@ def test_lansen_composite_products_are_preset_by_default(fake_server, tmp_data,
 def test_lansen_composite_products_can_be_narrowed(fake_server, tmp_data,
                                                    collection, mode):
     """The preset list can be replaced by any subset of the allowed products."""
-    chosen = [f"comp_lansen_ldc_{mode}_red_vl", f"comp_lansen_ldc_{mode}_nir_vl"]
+    chosen = [f"comp_lansen_1dc_{mode}_red_v1", f"comp_lansen_1dc_{mode}_nir_v1"]
 
     params = Parameters(collection=collection, params={
         "dt_from": "2024-08-01 00:00:00",
@@ -197,7 +198,7 @@ def test_lansen_composite_lists_exactly_its_products(collection, mode):
     preset_file = config.COLLECTIONS_DIR / f"{collection}.json"
     preset = json.loads(preset_file.read_text(encoding="utf-8"))
 
-    expected = {f"comp_lansen_ldc_{mode}_{band}_vl" for band in LAN_SEN_BANDS}
+    expected = {f"comp_lansen_1dc_{mode}_{band}_v1" for band in LAN_SEN_BANDS}
 
     assert set(preset["_valid"]["products"]) == expected
     assert set(preset["products"]) == expected, "products must be preset by default"
@@ -214,5 +215,44 @@ def test_lansen_composite_rejects_foreign_product(fake_server, tmp_data,
             "dt_from": "2024-08-01 00:00:00",
             "dt": "2024-08-30 00:00:00",
             "bbox": [39, 54, 40, 55],
-            "products": ["comp_lansen_ldc_other_red_vl"],
+            "products": ["comp_lansen_1dc_other_red_v1"],
         })
+
+
+
+# ------------------------------------------------- archive per collection
+
+COLLECTION_ARCHIVES = [
+    ("sentinel2", "unisat_hrsat", ["channel4"]),
+    ("sentinel2_boa", "unisat_hrsat", ["channel8_l2a"]),
+    ("landsat", "unisat_hrsat", ["ndvi"]),
+    ("landsat_boa", "unisat_hrsat", ["lc2_sr_b1"]),
+    ("comp_lansen_optse", "unisat_comp", None),
+    ("comp_lansen_hitse", "unisat_comp", None),
+]
+
+
+@pytest.mark.parametrize("collection,archive,products", COLLECTION_ARCHIVES)
+def test_collection_declares_its_archive(collection, archive, products):
+    preset_file = config.COLLECTIONS_DIR / f"{collection}.json"
+    preset = json.loads(preset_file.read_text(encoding="utf-8"))
+
+    assert preset["archive"] == archive
+
+
+@pytest.mark.parametrize("collection,archive,products", COLLECTION_ARCHIVES)
+def test_archive_reaches_the_metadata_request(fake_server, tmp_data,
+                                              collection, archive, products):
+    query = {
+        "dt_from": "2024-08-01 00:00:00",
+        "dt": "2024-08-30 00:00:00",
+        "bbox": [39, 54, 40, 55],
+    }
+    if products is not None:
+        query["products"] = products
+
+    params = Parameters(collection=collection, params=query)
+    assert params.get("archive") == archive
+
+    Metadata(params)
+    assert fake_server.last_query("GetMetadata")["archive"] == [archive]

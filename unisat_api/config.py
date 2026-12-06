@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from typing import Optional
+from urllib.parse import urlsplit, urlunsplit
 
 load_dotenv()
 
@@ -30,6 +32,9 @@ if not UKEY:
 PRESETS_DIR = Path(os.getenv("PRESETS_DIR", DEFAULT_PRESETS_DIR))
 METADATA_TIMEOUT = int(os.getenv("METADATA_TIMEOUT", DEFAULT_METADATA_TIMEOUT))
 
+# Archive used when a query does not name one
+ARCHIVE = os.getenv("ARCHIVE", "unisat_hrsat")
+
 # Preset directories
 COLLECTIONS_DIR = PRESETS_DIR / "collections"
 USER_PRESETS_DIR = PRESETS_DIR / "user_presets"
@@ -45,3 +50,31 @@ PRODUCTS_DIR = DATA_DIR / "_product"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 PRODUCTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+ARCHIVE_PATH_PREFIX = "unisat_"
+
+
+def nginx_url_for(archive: Optional[str] = None) -> str:
+    """
+    Base URL of the fragment store for the given archive.
+
+    The archive is always present in the result: NGINX_URL may or may not
+    already carry one in its path. If the last path segment looks like an
+    archive (unisat_...), it is replaced; otherwise the archive is appended.
+    archive=None falls back to ARCHIVE from the environment.
+    """
+    target = (archive or ARCHIVE or "").strip("/")
+    base = (NGINX_BASE_URL or "").rstrip("/")
+    if not target:
+        return base
+
+    parts = urlsplit(base)
+    segments = [x for x in parts.path.split("/") if x]
+    if segments and segments[-1] == target:
+        return base
+    if segments and segments[-1].startswith(ARCHIVE_PATH_PREFIX):
+        segments[-1] = target
+    else:
+        segments.append(target)
+    return urlunsplit((parts.scheme, parts.netloc, "/" + "/".join(segments), "", ""))

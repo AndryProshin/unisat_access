@@ -9,7 +9,8 @@
     "satellites": "LIST",
     "stations": "LIST",
     "limit": "NUMBER",
-    "max_cloudiness": "NUMBER"
+    "max_cloudiness": "NUMBER",
+    "archive": "STRING"
   },
   "desc": {
     "dt": "date to",
@@ -20,6 +21,7 @@
     "satellites": "satellite list",
     "stations": "station list",
     "limit": "max scenes",
-    "max_cloudiness": "max cloudiness, %"
+    "max_cloudiness": "max cloudiness, %",
+    "archive": "archive name, default unisat_hrsat"
   }
 }

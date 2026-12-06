@@ -127,3 +127,48 @@ def test_get_product_without_max_size_uses_default_size(
     assert f"WIDTH={DEFAULT_PRODUCT_SIZE}" in url
     assert f"HEIGHT={DEFAULT_PRODUCT_SIZE}" in url
     capsys.readouterr()
+
+
+
+# ------------------------------------------------------------- archives
+
+def test_http_base_follows_the_scene_archive(api_payloads):
+    from unisat_api.scene import Scene
+
+    scene = Scene(
+        api_payloads["GetMetadata"]["DATA"][0],
+        {"bbox": [39, 54, 40, 55], "archive": "unisat_comp"},
+        config.METADATA_BASE_URL,
+        30,
+    )
+
+    fragment = {"comp_lansen_1dc_optse_red_v1": "product/04640/92217.tif"}
+    http = scene.to_http(fragment)
+    vsicurl = scene.to_vsicurl(fragment)
+
+    assert http["comp_lansen_1dc_optse_red_v1"] == (
+        "http://nginx.test:8095/unisat_comp/product/04640/92217.tif"
+    )
+    assert vsicurl["comp_lansen_1dc_optse_red_v1"] == (
+        "/vsicurl/http://nginx.test:8095/unisat_comp/product/04640/92217.tif"
+    )
+
+
+def test_default_archive_keeps_nginx_url(scene_obj):
+    assert scene_obj.http_base == config.NGINX_BASE_URL.rstrip("/")
+
+
+def test_fragments_request_carries_the_archive(fake_server, api_payloads):
+    from unisat_api.scene import Scene
+
+    scene = Scene(
+        api_payloads["GetMetadata"]["DATA"][0],
+        {"bbox": [39, 54, 40, 55], "archive": "unisat_comp"},
+        config.METADATA_BASE_URL,
+        30,
+    )
+
+    with pytest.warns(UserWarning):
+        scene.get_fragments()
+
+    assert fake_server.last_query("GetSeanceProducts")["archive"] == ["unisat_comp"]

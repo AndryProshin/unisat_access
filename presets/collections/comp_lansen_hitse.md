@@ -22,14 +22,15 @@ SMIS
 
 | Продукт                        | Длина волны (нм) | Разрешение (м) | Назначение                 |
 |--------------------------------|------------------|----------------|----------------------------|
-| comp_lansen_ldc_hitse_blue_vl  | 480–500          | 60             | Синий (Blue)               |
-| comp_lansen_ldc_hitse_green_vl | 550–570          | 60             | Зелёный (Green)            |
-| comp_lansen_ldc_hitse_red_vl   | 650–670          | 60             | Красный (Red)              |
-| comp_lansen_ldc_hitse_nir_vl   | 830–870          | 60             | Ближний инфракрасный (NIR) |
+| comp_lansen_1dc_hitse_blue_v1  | 480–500          | 60             | Синий (Blue)               |
+| comp_lansen_1dc_hitse_green_v1 | 550–570          | 60             | Зелёный (Green)            |
+| comp_lansen_1dc_hitse_red_v1   | 650–670          | 60             | Красный (Red)              |
+| comp_lansen_1dc_hitse_nir_v1   | 830–870          | 60             | Ближний инфракрасный (NIR) |
 
 ## Примечания
 
-- Все четыре продукта включены в пресет по умолчанию: запрос можно строить, не указывая `products`. Если нужен только NDVI, достаточно передать `products=["comp_lansen_ldc_hitse_red_vl", "comp_lansen_ldc_hitse_nir_vl"]`.
+- Все четыре продукта включены в пресет по умолчанию: запрос можно строить, не указывая `products`. Если нужен только NDVI, достаточно передать `products=["comp_lansen_1dc_hitse_red_v1", "comp_lansen_1dc_hitse_nir_v1"]`.
 - Все каналы композита имеют одинаковое разрешение 60 м и лежат на одной сетке, поэтому `resample_to` при обработке не требуется.
-- Коротковолнового инфракрасного канала (SWIR) в наборе нет: индексы NDMI и NBR неприменимы. Доступны NDVI, EVI, SAVI и NDWI — через `compute_index` с явным маппингом на продукты `comp_lansen_ldc_hitse_*_vl`.
+- Коротковолнового инфракрасного канала (SWIR) в наборе нет: индексы NDMI и NBR неприменимы. Доступны NDVI, EVI, SAVI и NDWI — через `compute_index` с явным маппингом на продукты `comp_lansen_1dc_hitse_*_v1`.
 - Готовые пресеты индексов из `processing.indices.sentinel2` к этой коллекции не подходят: там зашиты имена каналов Sentinel-2 (`channel8_l2a` и т. п.).
+- Запросы идут в архив `unisat_comp` (ключ `archive` в пресете), файлы фрагментов раздаются по пути `/unisat_comp/`.
