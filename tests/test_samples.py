@@ -89,3 +89,31 @@ def test_clip_lansen_optse_constants():
     assert sample.BBOX[1] <= sample.CLIP_BBOX[1]
     assert sample.CLIP_BBOX[2] <= sample.BBOX[2]
     assert sample.CLIP_BBOX[3] <= sample.BBOX[3]
+
+
+def test_clip_lansen_optse_s3_sample_uploads_to_s3(fake_server, tmp_data, monkeypatch, capsys):
+    sample = load_sample("clip_lansen_optse_s3")
+    monkeypatch.setattr(sample, "COLLECTION", "sentinel2_boa")
+    monkeypatch.setattr(sample, "PRODUCTS", ["channel8_l2a"])
+
+    calls = []
+
+    class FakeGDALScene:
+        def __init__(self, scene):
+            self.scene = scene
+
+        def save_products(self, **kwargs):
+            calls.append(kwargs)
+            key = sample.S3_SUBDIR + "/channel8_l2a.tif"
+            return {"output_dir": sample.S3_SUBDIR, "files": {"channel8_l2a": key}, "qlook_files": {}, "s3": True}
+
+    monkeypatch.setattr(sample, "GDALScene", FakeGDALScene)
+
+    sample.main()
+
+    printed = capsys.readouterr().out
+    assert "Найдено сцен: 2" in printed
+    assert "Загружено файлов: 2" in printed
+    assert len(calls) == 2
+    assert calls[0]["s3_subdir"] == sample.S3_SUBDIR
+    assert "data_subdir" not in calls[0]
