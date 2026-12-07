@@ -67,7 +67,10 @@
 │   ├── products_demo.py            # Демо получения растровых продуктов (PNG)
 │   ├── indices_demo.py             # Демо спектральных индексов
 │   ├── masks_demo.py               # Демо работы с масками
-│   └── gdal_bare_demo.py           # Пример использования GDAL без надстроек
+│   ├── gdal_bare_demo.py           # Пример использования GDAL без надстроек
+│   ├── gdal_resample_demo.py       # Демо режимов resample_to в GDALScene.save_products
+│   ├── gdal_s3_demo.py             # Чтение/запись GeoTIFF в S3 через GDAL (/vsis3)
+│   └── s3_files_demo.py            # Загрузка/скачивание файлов и каталогов в S3 (без GDAL)
 ├── 📁data                          # Рабочая директория (не отслеживается в git)
 │   ├── 📁_download                 # Скачанные фрагменты
 │   ├── 📁_product                  # Полученные физические и виртуальные продукты
@@ -82,6 +85,22 @@
 ├── README.md                       # Документация
 └── requirements.txt                # Зависимости
 ```
+
+## Демонстрационные скрипты
+
+В каталоге `examples/` лежат небольшие самодостаточные скрипты — образцы типовых задач. Запускаются из корня проекта: `python examples/<имя>.py`. Всем нужен `.env` (см. раздел «Настройка»); скриптам с GDAL — установленный GDAL, работающим с S3 — настроенное S3-хранилище.
+
+| Скрипт | Что показывает | Доп. требования |
+|---|---|---|
+| `parameters_demo.py` | `Parameters`: пресеты коллекций, ручные параметры, валидация, справочная информация | — |
+| `metadata_demo.py` | `Metadata`/`Scene`: поиск сцен, итерация, фрагменты, HTTP- и vsicurl-ссылки | — |
+| `products_demo.py` | Получение растровых продуктов (PNG) по области: физических и виртуальных | — |
+| `indices_demo.py` | Расчёт спектральных индексов (NDVI/EVI и др., пользовательский индекс) | — |
+| `masks_demo.py` | Маски: построение из SCL, комбинирование/инверсия, применение, сохранение (в т.ч. в S3) | — |
+| `gdal_bare_demo.py` | Низкоуровневое чтение фрагментов через GDAL по HTTP/vsicurl, без `processing` | GDAL |
+| `gdal_resample_demo.py` | Режимы `resample_to`/`resample_method` в `GDALScene.save_products` (локально и в S3) | GDAL |
+| `gdal_s3_demo.py` | Чтение/запись GeoTIFF напрямую в S3 через `/vsis3` (`configure_gdal_s3`, `gdal_vsi_path`) | GDAL, S3 |
+| `s3_files_demo.py` | Загрузка/скачивание файлов и каталогов через `S3Tool` (без GDAL), листинг, проверка целостности по sha256 | S3 |
 
 ## Установка
 
@@ -410,34 +429,98 @@ python -m pytest -m "not gdal"   # в окружении без GDAL
 
 ## Работа с S3
 
-Для операций, которые не поддерживают `s3_subdir`/`s3_path` напрямую, а также для произвольного копирования результатов, можно использовать `S3Tool` напрямую:
+Все операции с хранилищем выполняет класс `S3Tool` из `s3tool.py`. Настройки берутся из `.env` рядом с `s3tool.py`: `S3TOOL_BUCKET`, `S3TOOL_BASE`, `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ADDRESSING_STYLE`. Все пути в методах задаются относительно `S3TOOL_BASE`. Чтобы ошибки можно было перехватывать, создавайте объект с `raise_on_fatal=True` (по умолчанию фатальная ошибка печатается в stderr и вызывает `sys.exit(1)`).
 
 ```python
 from s3tool import S3Tool
 
-# Настройки берутся из .env рядом с s3tool.py:
-# S3TOOL_BUCKET, S3TOOL_BASE, AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID,
-# AWS_SECRET_ACCESS_KEY, AWS_S3_ADDRESSING_STYLE
 tool = S3Tool(raise_on_fatal=True)
+```
 
+### Выгрузка в S3
+
+```python
 # Загрузить один файл: имя сохраняется, попадает в указанный родитель
 tool.upload_file("data/masks/scl_clean.tif", "masks")
 
-# Загрузить набор файлов в один префикс
+# Загрузить набор файлов в один префикс (по умолчанию локальные копии удаляются)
 tool.upload_files(
     ["data/masks/scl_clean.tif", "data/masks/scl_clean.png"],
     "masks",
+    keep=True,          # keep=True -- оставить локальные копии
 )
 
 # Загрузить каталог как объект: <basename>/... в приёмнике
 tool.upload_dir("data/ndvi_20240828", "results")
 
-# Проверить наличие
-tool.file_exists("masks/scl_clean.tif")
-
-# Список файлов в префиксе
-tool.list_files("masks", recursive=True)
+# Записать объект из памяти
+tool.upload_file_from_memory("misc/readme.txt", b"hello")
 ```
+
+### Скачивание из S3
+
+```python
+# Скачать один объект: имя сохраняется, кладётся в указанный локальный каталог
+tool.download_file("masks/scl_clean.tif", "data/masks")
+
+# Скачать каталог целиком в <local_base_dir>/<basename>/
+tool.download_dir("results/ndvi_20240828", "data", overwrite=True)
+
+# Прочитать объект в память (bytes)
+data = tool.download_file_to_memory("misc/readme.txt")
+
+# Проверка наличия, листинг, удаление
+tool.file_exists("masks/scl_clean.tif")
+tool.list_files("masks", recursive=True)       # -> пути относительно S3TOOL_BASE
+tool.list_dirs("results")
+tool.remove_file("misc/readme.txt")
+tool.remove_dir("results/ndvi_20240828")
+```
+
+Готовый воспроизводимый пример выгрузки и скачивания файлов и каталогов (без GDAL) — `examples/s3_files_demo.py`.
+
+### Чтение и запись через GDAL напрямую из S3 (`/vsis3`)
+
+GDAL умеет открывать объекты в бакете по пути `/vsis3/<bucket>/<key>` без промежуточного скачивания на диск. Помощник `configure_gdal_s3()` переносит настройки из того же `.env` в опции GDAL, а `gdal_vsi_path()` собирает путь с учётом `S3TOOL_BUCKET`/`S3TOOL_BASE`.
+
+```python
+from osgeo import gdal, osr
+from s3tool import configure_gdal_s3, gdal_vsi_path
+
+gdal.UseExceptions()
+configure_gdal_s3()                       # читает .env рядом с s3tool.py
+
+# Чтение объекта напрямую из S3 (без download)
+ds = gdal.Open(gdal_vsi_path("results/20240828_channel8_l2a.tif"))
+arr = ds.GetRasterBand(1).ReadAsArray()
+ds = None
+
+# Запись результата сразу в S3
+drv = gdal.GetDriverByName("GTiff")
+out = drv.Create(gdal_vsi_path("results/out.tif"), 100, 100, 1, gdal.GDT_Float32,
+                 options=["COMPRESS=LZW"])
+out.SetGeoTransform((0.0, 1.0, 0.0, 0.0, 0.0, -1.0))
+srs = osr.SpatialReference()
+srs.ImportFromEPSG(4326)
+out.SetProjection(srs.ExportToWkt())
+out.GetRasterBand(1).WriteArray(arr)
+out = None                                # закрытие инициирует PUT в S3
+```
+
+Параметры `configure_gdal_s3(bucket=..., base=..., env_file=..., debug=True)` позволяют переопределить бакет/префикс, указать другой `.env` и включить отладочный вывод GDAL. Помощник не обязателен: те же опции можно выставить вручную через `gdal.SetConfigOption("AWS_ACCESS_KEY_ID", ...)`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT` (хост без схемы и без дефолтного порта!) и `AWS_VIRTUAL_HOSTING`. Воспроизводимый пример чтения и записи — `examples/gdal_s3_demo.py`.
+
+### Служебные каталоги с маркером готовности (`.rdy`)
+
+Для обмена «готовыми» результатами между процессами через S3 есть готовые пары `<name>/` + `<name>.rdy`:
+
+```python
+# Локально -> S3: загрузить все готовые пары из каталога
+tool.upload_ready_dirs("data/ready", dst_prefix="results")
+
+# S3 -> локально: забрать все готовые пары из префикса
+tool.download_ready_dirs(src_prefix="results", local_root="data/ready")
+```
+
 
 ## Примечания
 

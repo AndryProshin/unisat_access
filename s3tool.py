@@ -1115,3 +1115,158 @@ class S3Tool:
         pairs = sorted(markers & dir_names)
         warning = self._summarize_orphans(sorted(markers - dir_names))
         return pairs, warning
+
+
+# ---------------------------------------------------------------------------
+# GDAL /vsis3/ integration
+#
+# Allows reading and writing raster files in S3 directly through GDAL
+# ("/vsis3/<bucket>/<key>") with the same .env used by S3Tool, without a
+# round-trip to the local disk. GDAL is optional, so osgeo is imported lazily.
+# ---------------------------------------------------------------------------
+
+def s3_endpoint_host(endpoint: str) -> tuple[str, str]:
+    """
+    Normalize an AWS_ENDPOINT_URL into (host[:port], scheme) for GDAL.
+
+    GDAL's AWS_S3_ENDPOINT wants "host[:port]" without a scheme. A default
+    port (80 for http, 443 for https) must be dropped: if it stays in the
+    endpoint, GDAL signs the request with it, but libcurl (and Ceph/proxies
+    behind it) strip it from the Host header, so the SigV4 signature no
+    longer matches -- 403 SignatureDoesNotMatch. Non-default ports are kept.
+
+        "http://host:80"    -> ("host", "http")
+        "https://host:443/" -> ("host", "https")
+        "http://host:9000"  -> ("host:9000", "http")
+    """
+    raw = (endpoint or "").strip()
+
+    scheme = "http"
+    if "://" in raw:
+        scheme, raw = raw.split("://", 1)
+        scheme = scheme.lower()
+    raw = raw.rstrip("/")
+
+    host, _, port = raw.partition(":")
+    default_port = "443" if scheme == "https" else "80"
+    if port in ("", default_port):
+        return host, scheme
+    return f"{host}:{port}", scheme
+
+
+def _load_s3_env(env_file: Optional[str] = None) -> None:
+    """Read .env the same way S3Tool does (next to s3tool.py by default)."""
+    if env_file is None:
+        env_path = Path(__file__).resolve().parent / ".env"
+    else:
+        env_path = Path(env_file)
+    load_dotenv(env_path)
+
+
+def gdal_vsi_path(
+    key: str,
+    bucket: Optional[str] = None,
+    base: Optional[str] = None,
+) -> str:
+    """
+    Build a GDAL /vsis3/ path for `key`.
+
+    bucket/base are taken from S3TOOL_BUCKET / S3TOOL_BASE in the environment
+    unless passed explicitly (call configure_gdal_s3() first to load .env).
+
+        gdal_vsi_path("results/a.tif") -> "/vsis3/<bucket>/<base>/results/a.tif"
+
+    Raises S3ToolError if the bucket cannot be determined.
+    """
+    if bucket is None:
+        bucket = os.getenv("S3TOOL_BUCKET")
+    if base is None:
+        base = os.getenv("S3TOOL_BASE", "") or ""
+    if not bucket:
+        raise S3ToolError(
+            "INVALID_PATH",
+            "bucket is not set (pass it explicitly or set S3TOOL_BUCKET in .env)",
+        )
+
+    rel = (key or "").lstrip("/")
+    prefix = base.strip("/")
+    full = f"{prefix}/{rel}" if prefix and rel else (prefix or rel)
+    return f"/vsis3/{bucket}/{full}" if full else f"/vsis3/{bucket}"
+
+
+def configure_gdal_s3(
+    bucket: Optional[str] = None,
+    base: Optional[str] = None,
+    env_file: Optional[str] = None,
+    debug: bool = False,
+) -> dict:
+    """
+    Configure GDAL's /vsis3/ driver from the same .env used by S3Tool.
+
+    Maps S3Tool's variables onto GDAL config options:
+        AWS_*                    -> AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+                                    AWS_S3_ENDPOINT (default port stripped),
+                                    AWS_HTTPS, AWS_DEFAULT_REGION/AWS_REGION
+        AWS_S3_ADDRESSING_STYLE  -> AWS_VIRTUAL_HOSTING (path/virtual)
+
+    After this call, GDAL can read and write any object with
+    gdal.Open(gdal_vsi_path(key)) / driver.Create(gdal_vsi_path(key), ...).
+
+    :param bucket:  override S3TOOL_BUCKET.
+    :param base:    override S3TOOL_BASE.
+    :param env_file: path to a custom .env (default: next to s3tool.py).
+    :param debug:   enable GDAL/curl verbose logs (CPL_DEBUG / CPL_CURL_VERBOSE).
+    :return: {"bucket": ..., "base": ...}.
+    :raises S3ToolError: bucket or credentials are not configured.
+    """
+    from osgeo import gdal  # lazy: GDAL is optional for this project
+
+    _load_s3_env(env_file)
+
+    if bucket is None:
+        bucket = os.getenv("S3TOOL_BUCKET")
+    if base is None:
+        base = os.getenv("S3TOOL_BASE", "") or ""
+    if not bucket:
+        raise S3ToolError(
+            "INVALID_PATH",
+            "bucket is not set (pass it explicitly or set S3TOOL_BUCKET in .env)",
+        )
+
+    access = os.getenv("AWS_ACCESS_KEY_ID")
+    secret = os.getenv("AWS_SECRET_ACCESS_KEY")
+    if not (access and secret):
+        raise S3ToolError(
+            "ACCESS_DENIED",
+            "AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set in .env",
+        )
+
+    endpoint = os.getenv("AWS_ENDPOINT_URL")
+    addressing = os.getenv("AWS_S3_ADDRESSING_STYLE", "path")
+    region = os.getenv("AWS_DEFAULT_REGION") or os.getenv("AWS_REGION") or "us-east-1"
+
+    gdal.SetConfigOption("AWS_ACCESS_KEY_ID", access)
+    gdal.SetConfigOption("AWS_SECRET_ACCESS_KEY", secret)
+
+    if endpoint:
+        host, scheme = s3_endpoint_host(endpoint)
+        gdal.SetConfigOption("AWS_S3_ENDPOINT", host)
+        gdal.SetConfigOption("AWS_HTTPS", "YES" if scheme == "https" else "NO")
+
+    gdal.SetConfigOption("AWS_DEFAULT_REGION", region)
+    gdal.SetConfigOption("AWS_REGION", region)
+    gdal.SetConfigOption(
+        "AWS_VIRTUAL_HOSTING",
+        "TRUE" if (addressing or "").lower() == "virtual" else "FALSE",
+    )
+
+    # /vsis3/ has no random write: GDAL stages writes through a temp file.
+    gdal.SetConfigOption("CPL_VSIL_USE_TEMP_FILE_FOR_RANDOM_WRITE", "YES")
+    # Ceph Squid requires signed payloads for PUT requests.
+    gdal.SetConfigOption("AWS_REQUEST_PAYLOAD_SIGNED", "YES")
+    gdal.SetConfigOption("GDAL_HTTP_VERSION", "1.1")
+
+    gdal.SetConfigOption("CPL_DEBUG", "ON" if debug else "OFF")
+    gdal.SetConfigOption("CPL_CURL_VERBOSE", "ON" if debug else "OFF")
+
+    return {"bucket": bucket, "base": base}
